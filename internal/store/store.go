@@ -117,7 +117,12 @@ func Open(path string, key []byte) (*DB, error) {
 		return nil, fmt.Errorf("store: schema: %w", err)
 	}
 	d := &DB{sql: db, aead: aead, key: append([]byte(nil), key...), now: time.Now}
-	if err := d.ensureQuotaColumn("streams_per_min", DefaultStreamsPerMin); err != nil {
+	// users.clubroom_name: the login column holds the Clubroom's name, not a 42 login
+	if err := d.ensureColumn("users", "clubroom_name", 0); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := d.ensureColumn("quotas", "streams_per_min", DefaultStreamsPerMin); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -229,14 +234,21 @@ type User struct {
 	AdminGrant  bool
 	Banned      bool
 	BanReason   string
+	// ClubroomName: Login is the Clubroom's own name (no 42 account linked), shown marked
+	ClubroomName bool
 }
 
 // SeenUser records a sign-in and returns the user's row.
-func (d *DB) SeenUser(subject, login string) (User, error) {
+func (d *DB) SeenUser(subject, login string, clubroomName bool) (User, error) {
 	now := d.now().Unix()
-	if _, err := d.sql.Exec(`INSERT INTO users (subject, login, first_seen, last_seen) VALUES (?, ?, ?, ?)
-		ON CONFLICT(subject) DO UPDATE SET login = excluded.login, last_seen = excluded.last_seen`,
-		subject, login, now, now); err != nil {
+	cn := 0
+	if clubroomName {
+		cn = 1
+	}
+	if _, err := d.sql.Exec(`INSERT INTO users (subject, login, clubroom_name, first_seen, last_seen) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(subject) DO UPDATE SET login = excluded.login, clubroom_name = excluded.clubroom_name,
+		last_seen = excluded.last_seen`,
+		subject, login, cn, now, now); err != nil {
 		return User{}, err
 	}
 	return d.GetUser(subject)
@@ -245,13 +257,13 @@ func (d *DB) SeenUser(subject, login string) (User, error) {
 // GetUser reads a user.
 func (d *DB) GetUser(subject string) (User, error) {
 	var u User
-	var mg, ag, b int
-	err := d.sql.QueryRow(`SELECT subject, login, member_grant, admin_grant, banned, ban_reason
-		FROM users WHERE subject = ?`, subject).Scan(&u.Subject, &u.Login, &mg, &ag, &b, &u.BanReason)
+	var mg, ag, b, cn int
+	err := d.sql.QueryRow(`SELECT subject, login, member_grant, admin_grant, banned, ban_reason, clubroom_name
+		FROM users WHERE subject = ?`, subject).Scan(&u.Subject, &u.Login, &mg, &ag, &b, &u.BanReason, &cn)
 	if err != nil {
 		return u, err
 	}
-	u.MemberGrant, u.AdminGrant, u.Banned = mg != 0, ag != 0, b != 0
+	u.MemberGrant, u.AdminGrant, u.Banned, u.ClubroomName = mg != 0, ag != 0, b != 0, cn != 0
 	return u, nil
 }
 
@@ -401,7 +413,7 @@ type UserRow struct {
 // ListUsers returns users, most recently seen first. query filters on the login (substring).
 func (d *DB) ListUsers(query string, limit, offset int) ([]UserRow, error) {
 	rows, err := d.sql.Query(`SELECT subject, login, member_grant, admin_grant, banned, ban_reason,
-		first_seen, last_seen FROM users WHERE instr(lower(login), lower(?)) > 0
+		clubroom_name, first_seen, last_seen FROM users WHERE instr(lower(login), lower(?)) > 0
 		ORDER BY last_seen DESC LIMIT ? OFFSET ?`, query, limit, offset)
 	if err != nil {
 		return nil, err
@@ -410,12 +422,12 @@ func (d *DB) ListUsers(query string, limit, offset int) ([]UserRow, error) {
 	out := []UserRow{}
 	for rows.Next() {
 		var u UserRow
-		var mg, ag, b int
+		var mg, ag, b, cn int
 		var fs, ls int64
-		if err := rows.Scan(&u.Subject, &u.Login, &mg, &ag, &b, &u.BanReason, &fs, &ls); err != nil {
+		if err := rows.Scan(&u.Subject, &u.Login, &mg, &ag, &b, &u.BanReason, &cn, &fs, &ls); err != nil {
 			return nil, err
 		}
-		u.MemberGrant, u.AdminGrant, u.Banned = mg != 0, ag != 0, b != 0
+		u.MemberGrant, u.AdminGrant, u.Banned, u.ClubroomName = mg != 0, ag != 0, b != 0, cn != 0
 		u.FirstSeen, u.LastSeen = time.Unix(fs, 0), time.Unix(ls, 0)
 		out = append(out, u)
 	}
@@ -592,19 +604,19 @@ func (d *DB) Exec(q string, args ...any) error { _, err := d.sql.Exec(q, args...
 func (d *DB) QueryRow(q string, dest ...any) error { return d.sql.QueryRow(q).Scan(dest...) }
 
 // DefaultStreamsPerMin is the starting relay streams-a-minute limit for every tier.
-const DefaultStreamsPerMin = 60
+const DefaultStreamsPerMin = 300
 
 // ensureQuotaColumn adds a limit column to the quotas table of a database made before it,
 // with its default for every tier.
-func (d *DB) ensureQuotaColumn(name string, def int64) error {
+func (d *DB) ensureColumn(table, name string, def int64) error {
 	var n int
-	if err := d.sql.QueryRow(`SELECT count(*) FROM pragma_table_info('quotas') WHERE name = ?`, name).Scan(&n); err != nil {
+	if err := d.sql.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, table, name).Scan(&n); err != nil {
 		return err
 	}
 	if n > 0 {
 		return nil
 	}
-	if _, err := d.sql.Exec(fmt.Sprintf(`ALTER TABLE quotas ADD COLUMN %s INTEGER NOT NULL DEFAULT %d`, name, def)); err != nil {
+	if _, err := d.sql.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s INTEGER NOT NULL DEFAULT %d`, table, name, def)); err != nil {
 		return fmt.Errorf("store: add %s: %w", name, err)
 	}
 	return nil

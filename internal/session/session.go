@@ -101,6 +101,17 @@ func (s *Store) Get(r *http.Request) (string, *Data) {
 	return c.Value, &d
 }
 
+// Peek returns the live session of a request without counting it as activity (for logging
+// a refused request under the right account).
+func (s *Store) Peek(r *http.Request) *Data {
+	c, err := r.Cookie(s.name())
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	d, _ := s.GetByHash(hashID(c.Value))
+	return d
+}
+
 // IDHash is the stored form of a session id. It is what relay tokens carry: never the id.
 func IDHash(id string) string { return hashID(id) }
 

@@ -73,7 +73,7 @@ func TestAdminReadsRefusedToOthers(t *testing.T) {
 
 func TestAdminUsersAndGrants(t *testing.T) {
 	r, c := adminRig(t)
-	if _, err := r.db.SeenUser("other-subject", "otherlogin"); err != nil {
+	if _, err := r.db.SeenUser("other-subject", "otherlogin", false); err != nil {
 		t.Fatal(err)
 	}
 	var list struct {

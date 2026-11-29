@@ -130,8 +130,14 @@ func intParam(r *http.Request, name string, def, max int64) int64 {
 	return n
 }
 
+// userJSON is a user as the admin API shows it. A Clubroom name (no 42 account linked) is
+// marked in the login field, so it is not taken for a 42 login (decided 2026-11-27).
 func userJSON(u store.User) map[string]any {
-	return map[string]any{"subject": u.Subject, "login": u.Login, "member_grant": u.MemberGrant,
+	login := u.Login
+	if u.ClubroomName {
+		login += " (Clubroom name)"
+	}
+	return map[string]any{"subject": u.Subject, "login": login, "member_grant": u.MemberGrant,
 		"admin": u.AdminGrant, "banned": u.Banned, "ban_reason": u.BanReason}
 }
 

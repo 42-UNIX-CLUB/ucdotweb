@@ -314,3 +314,26 @@ func TestPreferredUsernameForDisplayOnly(t *testing.T) {
 		t.Fatalf("/api/me: %s", me)
 	}
 }
+
+// A Clubroom name is marked in the admin's user list; /api/me shows it as is.
+func TestClubroomNameMarkedForAdmins(t *testing.T) {
+	r := newRig(t, map[string]any{"preferred_username": "Maintainer", "status": "active"})
+	if _, code := signIn(t, r); code != http.StatusOK {
+		t.Fatalf("sign-in: %d", code)
+	}
+	rows, err := r.db.ListUsers("Maintainer", 10, 0)
+	if err != nil || len(rows) != 1 || !rows[0].ClubroomName {
+		t.Fatalf("stored: %+v %v", rows, err)
+	}
+	if got := userJSON(rows[0].User)["login"]; got != "Maintainer (Clubroom name)" {
+		t.Errorf("admin view login %q", got)
+	}
+	linked := newRig(t, map[string]any{"login": "x", "status": "active", "ft_linked": true})
+	if _, code := signIn(t, linked); code != http.StatusOK {
+		t.Fatalf("sign-in: %d", code)
+	}
+	rows, _ = linked.db.ListUsers("x", 10, 0)
+	if len(rows) != 1 || rows[0].ClubroomName || userJSON(rows[0].User)["login"] != "x" {
+		t.Errorf("a 42 login was marked: %+v", rows)
+	}
+}

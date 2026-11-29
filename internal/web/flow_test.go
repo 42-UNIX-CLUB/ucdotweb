@@ -328,14 +328,14 @@ func TestRelayTokenMembersOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.srv.CheckRelay(cl.Sub, cl.Sid); err != nil {
+	if err := r.srv.CheckRelay(cl.Sub, cl.Sid, true); err != nil {
 		t.Fatalf("check while signed in: %v", err)
 	}
 	req, _ := http.NewRequest("POST", r.app.URL+"/auth/logout", nil)
 	req.Header.Set("Origin", r.app.URL)
 	resp, _ = c.Do(req)
 	resp.Body.Close()
-	if err := r.srv.CheckRelay(cl.Sub, cl.Sid); err == nil {
+	if err := r.srv.CheckRelay(cl.Sub, cl.Sid, true); err == nil {
 		t.Fatal("relay check passes after sign-out")
 	}
 }

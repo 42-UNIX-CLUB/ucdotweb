@@ -17,7 +17,7 @@ func open(t *testing.T) *DB {
 
 func TestAuditAppendOnly(t *testing.T) {
 	d := open(t)
-	d.SeenUser("u", "l")
+	d.SeenUser("u", "l", false)
 	if err := d.SetGrant("a", "u", "member", true, ""); err != nil {
 		t.Fatal(err)
 	}

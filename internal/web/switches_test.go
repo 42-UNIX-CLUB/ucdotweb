@@ -210,3 +210,50 @@ func TestStaticAndSecurityTxt(t *testing.T) {
 		t.Fatalf("no static folder: / answered %d, want 404", rec.Code)
 	}
 }
+
+// A request carrying X-UCOS-Proxy outside /proxy/ is one whose address changed on the way
+// (decided 2026-11-27): refused before any route, with a log row under the account.
+func TestStrayProxyHeaderRefused(t *testing.T) {
+	r := newRig(t, map[string]any{"login": "x", "status": "active", "ft_linked": true})
+	c, _ := signIn(t, r)
+	req, _ := http.NewRequest("GET", r.app.URL+"/api/me", nil)
+	req.Header.Set("X-UCOS-Proxy", "1")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := body(t, resp)
+	if resp.StatusCode != 400 || resp.Header.Get("X-UCOS-Proxy-Refused") != "bad-path" || strings.Contains(got, "signed_in") {
+		t.Fatalf("GET /api/me with the proxy header: %d %q %s", resp.StatusCode, resp.Header.Get("X-UCOS-Proxy-Refused"), got)
+	}
+	req, _ = http.NewRequest("POST", r.app.URL+"/auth/logout", nil)
+	req.Header.Set("Origin", r.app.URL)
+	req.Header.Set("X-UCOS-Proxy", "1")
+	resp, _ = c.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("POST /auth/logout with the proxy header: %d", resp.StatusCode)
+	}
+	resp, _ = c.Get(r.app.URL + "/api/me") // still signed in: the logout never ran
+	if me := body(t, resp); !strings.Contains(me, `"signed_in":true`) {
+		t.Fatalf("after the refused logout: %s", me)
+	}
+	var subject string
+	var rows int
+	r.db.QueryRow(`SELECT count(*) FROM conn_log WHERE outcome = 'proxy header outside /proxy/'`, &rows)
+	r.db.QueryRow(`SELECT subject FROM conn_log WHERE outcome = 'proxy header outside /proxy/' LIMIT 1`, &subject)
+	if rows != 2 || subject != "clubroom-user-42" {
+		t.Errorf("log: %d rows, subject %q", rows, subject)
+	}
+	var l minuteLimit
+	now := time.Now()
+	n := 0
+	for i := 0; i < 50; i++ {
+		if l.allow(now) {
+			n++
+		}
+	}
+	if n != 10 || !l.allow(now.Add(time.Minute)) {
+		t.Errorf("log limit let %d of 50 through, or did not reset", n)
+	}
+}

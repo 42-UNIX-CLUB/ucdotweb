@@ -68,7 +68,7 @@ func newRig(t *testing.T) *rig {
 	r.port = r.echo.Addr().(*net.TCPAddr).Port
 	r.rl = &Relay{Verifier: v, DB: db, Origin: origin, Guard: &netguard.Guard{AllowLoopback: true},
 		Ports: []int{r.port, r.port + 1}, Recheck: 100 * time.Millisecond,
-		Check: func(sub, sid string) error {
+		Check: func(sub, sid string, _ bool) error {
 			if !r.allowed.Load() {
 				return errors.New("revoked")
 			}

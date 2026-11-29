@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/42-UNIX-CLUB/ucdotweb/internal/oidc"
@@ -49,6 +50,8 @@ type Server struct {
 	// AbuseContact, when set (for example mailto:abuse@ucos.ensui.dev), is published at
 	// /.well-known/security.txt.
 	AbuseContact string
+
+	strayLog minuteLimit // log rows for requests refused by strayProxy
 	// BundleDir holds device-transfer bundles, one file each; empty leaves /api/bundles out.
 	BundleDir string
 	bundles   bundleState
@@ -79,7 +82,55 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /api/relay-token", s.relayToken)
 		mux.Handle("GET /relay", s.Relay)
 	}
-	return securityHeaders(mux)
+	return securityHeaders(s.strayProxy(mux))
+}
+
+// strayProxy refuses a request that carries X-UCOS-Proxy outside /proxy/ (decided
+// 2026-11-27). The OS host sets that header only on proxy requests, so such a request is one
+// whose address was changed on the way, as when "/proxy/../api/me" is normalised to
+// "/api/me" by the browser. Refused before any route sees it, with a log row (at most 10 a
+// minute for the whole server, so a flood cannot fill the log).
+func (s *Server) strayProxy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-UCOS-Proxy") == "" || strings.HasPrefix(r.URL.Path, "/proxy/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if s.strayLog.allow(time.Now()) {
+			subject := ""
+			if s.Sessions != nil {
+				if d := s.Sessions.Peek(r); d != nil {
+					subject = d.Subject
+				}
+			}
+			path := r.URL.Path
+			if len(path) > 200 {
+				path = path[:200]
+			}
+			if err := s.DB.LogConn(subject, "proxy", path, 0, "proxy header outside /proxy/"); err != nil && s.Log != nil {
+				s.Log.Printf("log: %v", err)
+			}
+		}
+		w.Header().Set("X-UCOS-Proxy-Refused", "bad-path")
+		http.Error(w, "Bad host or path.", http.StatusBadRequest)
+	})
+}
+
+// minuteLimit lets at most 10 events through in each minute.
+type minuteLimit struct {
+	mu    sync.Mutex
+	start time.Time
+	n     int
+}
+
+func (l *minuteLimit) allow(now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if now.Sub(l.start) >= time.Minute {
+		l.start, l.n = now, 0
+	}
+	l.n++
+	return l.n <= 10
 }
 
 // login sends the browser to the provider. It writes no database row and leaves any current
@@ -147,11 +198,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	// the name shown in the admin views and /api/me: the 42 login when linked, else the
 	// Clubroom's own name (preferred_username). Display only: the bootstrap reads "login"
 	// together with ft_linked (isMaintainer), never this.
-	display := login
+	display, clubroomName := login, false
 	if display == "" {
 		display, _ = ident.Claims["preferred_username"].(string)
+		clubroomName = display != ""
 	}
-	u, err := s.DB.SeenUser(ident.Subject, display)
+	u, err := s.DB.SeenUser(ident.Subject, display, clubroomName)
 	if err != nil {
 		s.Log.Printf("sign-in: recording the user failed: %v", err)
 		http.Error(w, "Sign-in failed. Try again later.", http.StatusInternalServerError)
@@ -282,9 +334,14 @@ func ftActive(claims map[string]any) bool {
 }
 
 // CheckRelay is the relay's re-check: the session still exists, belongs to the subject,
-// and the user is a member and not banned.
-func (s *Server) CheckRelay(subject, sidHash string) error {
-	d, ok := s.Sessions.KeepAlive(sidHash) // relay use counts as activity
+// and the user is a member and not banned. A socket that carried traffic since the last
+// check counts as activity; an idle one does not keep the session alive.
+func (s *Server) CheckRelay(subject, sidHash string, active bool) error {
+	read := s.Sessions.GetByHash
+	if active {
+		read = s.Sessions.KeepAlive
+	}
+	d, ok := read(sidHash)
 	if !ok {
 		return errors.New("signed out")
 	}
