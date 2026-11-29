@@ -56,7 +56,7 @@ var (
 	// refuse without logging yet.
 	DefaultLimitOutcomes = []string{"too many connections", "too many destinations", "daily quota",
 		"cut at daily quota", "rate limited"}
-	// "too many streams" is left out on purpose (decided 2026-11-27): honest programs that
+	// "too many streams" is left out on purpose (decided 2026-11-28): honest programs that
 	// open one connection per request can reach it, and scanning is already bounded by
 	// "too many destinations".
 	// DefaultLimitSuffixes: the proxy logs "{status} cut at quota" when a download stops at the quota.

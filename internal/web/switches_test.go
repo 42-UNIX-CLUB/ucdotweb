@@ -212,7 +212,7 @@ func TestStaticAndSecurityTxt(t *testing.T) {
 }
 
 // A request carrying X-UCOS-Proxy outside /proxy/ is one whose address changed on the way
-// (decided 2026-11-27): refused before any route, with a log row under the account.
+// (decided 2026-11-28): refused before any route, with a log row under the account.
 func TestStrayProxyHeaderRefused(t *testing.T) {
 	r := newRig(t, map[string]any{"login": "x", "status": "active", "ft_linked": true})
 	c, _ := signIn(t, r)

@@ -59,7 +59,7 @@ const (
 // Check answers whether a subject with a session may still use the relay: the session
 // exists, the user is a member, not banned. active says the socket carried a stream or bytes
 // since the last check: only then does the check count as activity for the session's idle
-// limit (decided 2026-11-27: an open socket with no traffic does not keep a member signed
+// limit (decided 2026-11-28: an open socket with no traffic does not keep a member signed
 // in). The web package provides it.
 type Check func(subject, sid string, active bool) error
 

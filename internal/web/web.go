@@ -86,7 +86,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 // strayProxy refuses a request that carries X-UCOS-Proxy outside /proxy/ (decided
-// 2026-11-27). The OS host sets that header only on proxy requests, so such a request is one
+// 2026-11-28). The OS host sets that header only on proxy requests, so such a request is one
 // whose address was changed on the way, as when "/proxy/../api/me" is normalised to
 // "/api/me" by the browser. Refused before any route sees it, with a log row (at most 10 a
 // minute for the whole server, so a flood cannot fill the log).

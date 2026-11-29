@@ -239,7 +239,7 @@ func TestStreamsPerMinute(t *testing.T) {
 }
 
 // Only a socket that carried a stream or bytes since the last re-check counts as activity
-// (decided 2026-11-27). Starts are trimmed to the last minute with the limit off.
+// (decided 2026-11-28). Starts are trimmed to the last minute with the limit off.
 func TestRecheckActivity(t *testing.T) {
 	r := newRig(t)
 	r.db.Exec(`UPDATE quotas SET streams_per_min = 0 WHERE tier = 'member'`)

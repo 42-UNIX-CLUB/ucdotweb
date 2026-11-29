@@ -131,7 +131,7 @@ func intParam(r *http.Request, name string, def, max int64) int64 {
 }
 
 // userJSON is a user as the admin API shows it. A Clubroom name (no 42 account linked) is
-// marked in the login field, so it is not taken for a 42 login (decided 2026-11-27).
+// marked in the login field, so it is not taken for a 42 login (decided 2026-11-28).
 func userJSON(u store.User) map[string]any {
 	login := u.Login
 	if u.ClubroomName {
