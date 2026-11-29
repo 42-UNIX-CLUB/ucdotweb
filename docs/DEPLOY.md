@@ -340,6 +340,20 @@ Changes from the private test:
 5. **Firewall**: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`.
 6. **Before members get the relay** (threat model): an abuse contact published, the admin
    interface and the safety automation built, notifications configured.
+7. **Second factor for administrators** (decided 2026-11-29). Until the Clubroom sends the
+   `amr` claim: every maintainer and every granted administrator sets up an authenticator
+   app in their Clubroom account. Nothing enforces this yet; the service logs "admin rights
+   do not require a second factor" at every start as a reminder. Once the Clubroom's
+   provider sends `amr` (part of its OpenID Connect work), turn on the check:
+
+   ```sh
+   echo 'UCDOTWEB_ADMIN_SECOND_FACTOR=required' | sudo tee -a /etc/ucdotweb/env
+   sudo systemctl restart ucdotweb
+   ```
+
+   From then on a sign-in without an authenticator code (or recovery code) gets no admin
+   rights: no admin API and no root in the OS. The account and its grant stay; signing in
+   again with a code brings the rights back. To turn it off, remove the line and restart.
 
 ## 4. Checking it is healthy
 

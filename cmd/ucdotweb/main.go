@@ -14,6 +14,7 @@
 //	UCDOTWEB_RELAY_KEY_FILE a file holding 64 hex characters: the Ed25519 seed that signs relay tokens
 //	UCDOTWEB_RELAY_PORTS    optional, comma-separated destination ports (default 80,443)
 //	UCDOTWEB_ADMIN_FRESH    optional: how recently an administrator must have signed in to change anything (default 15m)
+//	UCDOTWEB_ADMIN_SECOND_FACTOR optional: "required" holds back admin rights from sign-ins whose amr claim has no "otp"
 //	UCDOTWEB_BUNDLE_DIR     optional: where device-transfer bundles are kept (default: a "bundles" directory beside the database)
 //	UCDOTWEB_STATIC_DIR     optional: a folder served at / (the OS's dist), for one origin in local tests
 //	UCDOTWEB_ABUSE_CONTACT  optional: published at /.well-known/security.txt, for example mailto:abuse@ucos.ensui.dev
@@ -161,6 +162,14 @@ func main() {
 			logger.Fatalf("UCDOTWEB_ADMIN_FRESH: want a duration of a minute or more, like 15m")
 		}
 		srv.AdminFresh = d
+	}
+	switch v := os.Getenv("UCDOTWEB_ADMIN_SECOND_FACTOR"); v {
+	case "required":
+		srv.AdminSecondFactor = true
+	case "":
+		logger.Printf("admin rights do not require a second factor (set UCDOTWEB_ADMIN_SECOND_FACTOR=required once the Clubroom sends amr)")
+	default:
+		logger.Fatalf("UCDOTWEB_ADMIN_SECOND_FACTOR: want \"required\" or nothing, not %q", v)
 	}
 	srv.StaticDir = os.Getenv("UCDOTWEB_STATIC_DIR")
 	srv.AbuseContact = os.Getenv("UCDOTWEB_ABUSE_CONTACT")

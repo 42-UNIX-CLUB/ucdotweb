@@ -963,3 +963,26 @@ Five points from the review of 15.15, each decided as recommended:
   `preferred_username`. `/api/me` shows the name as is. A new column `users.clubroom_name`
   records which it is; older databases get it (0) on start, and the next sign-in sets it.
 
+### 15.17 A second factor for administrators (2026-11-29)
+
+The owner chose: UC.OS administrators need a second factor, enforced once the Clubroom can
+say so, and asked for by policy until then.
+
+- UC.OS admin rights do not come from the Clubroom's admin role: they come from
+  `UCDOTWEB_ADMIN_LOGINS` (maintainers with a linked 42 account) and from grants in the admin
+  API. So the Clubroom's own second factor (required for its admins) protects a UC.OS
+  administrator only if they set one up.
+- The Clubroom plans an `amr` claim (RFC 8176) in its OpenID Connect work: `["pwd"]`,
+  `["pwd","otp"]`, and the same with its value for Login with 42. A recovery code counts as
+  "otp".
+- `UCDOTWEB_ADMIN_SECOND_FACTOR=required` makes every admin right (the admin API and the
+  `admin` field of `/api/me`, which gives root in the OS) need "otp" in the sign-in's `amr`.
+  Without it the account is an ordinary user for that session; the grant itself stays. Any
+  other value refuses to start.
+- It is off by default: the Clubroom does not send `amr` yet, and turning it on now would hold
+  back every administrator. Off, the service logs a reminder at every start. A setting, not an
+  automatic switch when the claim first appears, so a provider that later stops sending the
+  claim does not quietly let administrators in without a second factor.
+- Until then: maintainers set up an authenticator app at the Clubroom (DEPLOY.md, step 7 of
+  section 3).
+

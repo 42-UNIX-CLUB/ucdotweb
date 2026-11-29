@@ -101,7 +101,12 @@ recommends").
   the private key lives in the token-minting part of the service [design, assumption].
 
 ### Administration
-- Phished administrator: second factor required at the Clubroom for admin accounts [design];
+- Phished administrator: a second factor for UC.OS administrators (decided 2026-11-29). Until
+  the Clubroom's sign-in says which factors were used, maintainers are asked to set one up at
+  the Clubroom [policy, not enforced]. Once it sends `amr`,
+  `UCDOTWEB_ADMIN_SECOND_FACTOR=required` holds back admin rights from any sign-in without
+  "otp" [built, off until then]. The Clubroom requires a second factor for its own admins
+  [built there];
   admin actions need a fresh sign-in within the last N minutes [decided]; every admin action
   in the audit log [design].
 - Insider misuse: the audit log is append-only from the application's point of view and lists

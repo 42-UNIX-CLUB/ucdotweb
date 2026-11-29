@@ -41,6 +41,10 @@ type Server struct {
 	// AdminFresh is how recently an administrator must have signed in to make a change
 	// (decided: 15 minutes, the default when zero).
 	AdminFresh time.Duration
+	// AdminSecondFactor holds back admin rights (the admin API and root in the OS) from a
+	// sign-in whose amr claim does not list "otp" (decided 2026-11-29: admins need a second
+	// factor once the Clubroom says which factors were used). Off until it does.
+	AdminSecondFactor bool
 	// Safety is the safety watcher; nil makes GET /api/admin/safety answer 503.
 	Safety *safety.Watcher
 	// StaticDir, when set, is served at / for every path no route takes: the OS's dist
@@ -319,7 +323,20 @@ func (s *Server) fromData(d *session.Data) (Viewer, bool) {
 	if at, ok := d.Claims["auth_time"].(float64); ok && at > 0 {
 		authAt = time.Unix(int64(at), 0)
 	}
-	return Viewer{Subject: u.Subject, Login: u.Login, Member: u.MemberGrant || linked, Admin: u.AdminGrant, AuthAt: authAt}, true
+	admin := u.AdminGrant && (!s.AdminSecondFactor || usedOTP(d.Claims))
+	return Viewer{Subject: u.Subject, Login: u.Login, Member: u.MemberGrant || linked, Admin: admin, AuthAt: authAt}, true
+}
+
+// usedOTP says whether the sign-in used a second factor: the amr claim (RFC 8176) lists
+// "otp". The Clubroom lists it for an authenticator code and for a recovery code.
+func usedOTP(claims map[string]any) bool {
+	list, _ := claims["amr"].([]any)
+	for _, m := range list {
+		if m == "otp" {
+			return true
+		}
+	}
+	return false
 }
 
 // ftActive reads the Clubroom's claim ft_active: whether the linked 42 account is still
