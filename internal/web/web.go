@@ -199,13 +199,13 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	// the name shown in the admin views and /api/me: the 42 login when linked, else the
 	// Clubroom's own name (preferred_username). Display only: the bootstrap reads "login"
 	// together with ft_linked (isMaintainer), never this. The admin views mark the name as a
-	// Clubroom name unless the 42 account is linked: the same test isMaintainer uses, so a
-	// "login" claim without the link is never shown as a 42 login.
+	// Clubroom name unless it is a linked 42 login (a "login" claim and ft_linked true): the
+	// same test isMaintainer uses, so nothing else is shown as a 42 login.
 	display := login
 	if display == "" {
 		display, _ = ident.Claims["preferred_username"].(string)
 	}
-	clubroomName := display != "" && !truthy(ident.Claims["ft_linked"])
+	clubroomName := display != "" && !(login != "" && truthy(ident.Claims["ft_linked"]))
 	u, err := s.DB.SeenUser(ident.Subject, display, clubroomName)
 	if err != nil {
 		s.Log.Printf("sign-in: recording the user failed: %v", err)
