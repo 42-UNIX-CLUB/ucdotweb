@@ -957,8 +957,9 @@ Five points from the review of 15.15, each decided as recommended:
   even if the host slips. Reading the session for the log row does not count as activity.
 - **The list of stream starts stays short with the limit off.** Starts over a minute old are
   dropped at every new stream, whatever `streams_per_min` is.
-- **A Clubroom name is marked in the admin views.** When no 42 account is linked, the login
-  column holds the Clubroom's `preferred_username` and the admin API shows it as
-  "NAME (Clubroom name)". `/api/me` shows the name as is. A new column `users.clubroom_name`
+- **A Clubroom name is marked in the admin views.** When no 42 account is linked
+  (`ft_linked` not true, the same test the maintainer bootstrap uses), the login column holds
+  the Clubroom's name (`login` if sent, else `preferred_username`) and the admin API shows it
+  as "NAME (Clubroom name)". `/api/me` shows the name as is. A new column `users.clubroom_name`
   records which it is; older databases get it (0) on start, and the next sign-in sets it.
 

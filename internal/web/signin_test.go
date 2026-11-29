@@ -336,4 +336,12 @@ func TestClubroomNameMarkedForAdmins(t *testing.T) {
 	if len(rows) != 1 || rows[0].ClubroomName || userJSON(rows[0].User)["login"] != "x" {
 		t.Errorf("a 42 login was marked: %+v", rows)
 	}
+	unlinked := newRig(t, map[string]any{"login": "y", "status": "active"}) // a login claim, no link
+	if _, code := signIn(t, unlinked); code != http.StatusOK {
+		t.Fatalf("sign-in: %d", code)
+	}
+	rows, _ = unlinked.db.ListUsers("y", 10, 0)
+	if len(rows) != 1 || !rows[0].ClubroomName {
+		t.Errorf("a login without a linked 42 account was shown unmarked: %+v", rows)
+	}
 }

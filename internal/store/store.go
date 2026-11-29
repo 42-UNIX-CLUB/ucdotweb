@@ -606,8 +606,8 @@ func (d *DB) QueryRow(q string, dest ...any) error { return d.sql.QueryRow(q).Sc
 // DefaultStreamsPerMin is the starting relay streams-a-minute limit for every tier.
 const DefaultStreamsPerMin = 300
 
-// ensureQuotaColumn adds a limit column to the quotas table of a database made before it,
-// with its default for every tier.
+// ensureColumn adds an integer column to a table of a database made before it, with its
+// default for every row.
 func (d *DB) ensureColumn(table, name string, def int64) error {
 	var n int
 	if err := d.sql.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, table, name).Scan(&n); err != nil {

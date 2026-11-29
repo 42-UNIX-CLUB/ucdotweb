@@ -105,13 +105,14 @@ func (s *Server) strayProxy(next http.Handler) http.Handler {
 			}
 			path := r.URL.Path
 			if len(path) > 200 {
-				path = path[:200]
+				path = strings.ToValidUTF8(path[:200], "") // a cut may split a character
 			}
 			if err := s.DB.LogConn(subject, "proxy", path, 0, "proxy header outside /proxy/"); err != nil && s.Log != nil {
 				s.Log.Printf("log: %v", err)
 			}
 		}
 		w.Header().Set("X-UCOS-Proxy-Refused", "bad-path")
+		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "Bad host or path.", http.StatusBadRequest)
 	})
 }
@@ -197,12 +198,14 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	// the name shown in the admin views and /api/me: the 42 login when linked, else the
 	// Clubroom's own name (preferred_username). Display only: the bootstrap reads "login"
-	// together with ft_linked (isMaintainer), never this.
-	display, clubroomName := login, false
+	// together with ft_linked (isMaintainer), never this. The admin views mark the name as a
+	// Clubroom name unless the 42 account is linked: the same test isMaintainer uses, so a
+	// "login" claim without the link is never shown as a 42 login.
+	display := login
 	if display == "" {
 		display, _ = ident.Claims["preferred_username"].(string)
-		clubroomName = display != ""
 	}
+	clubroomName := display != "" && !truthy(ident.Claims["ft_linked"])
 	u, err := s.DB.SeenUser(ident.Subject, display, clubroomName)
 	if err != nil {
 		s.Log.Printf("sign-in: recording the user failed: %v", err)
