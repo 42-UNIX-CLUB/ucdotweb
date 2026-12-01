@@ -996,10 +996,12 @@ admin API (which the OS does not call).
   second-factor setting is on and the sign-in's `amr` has no "otp". `admin` stays false. In
   every other case the field is absent, so an OS that does not know it sees no change.
 - The page can then say "sign in again with your code" and send the user to
-  `/auth/login?reauth=1`. The Clubroom's forced sign-in asks for the code again, so the new
-  session carries "otp".
+  `/auth/login?reauth=1`. The Clubroom has said its planned forced sign-in (`prompt=login`,
+  `max_age=0`, in its OpenID Connect work) will ask for the code again and send
+  `["pwd","otp"]` [planned there, not built]. If a provider accepted a password alone there,
+  the new session would still be held, so the page should not send the user back
+  automatically: it shows the message and a link, and the user chooses.
 - What it tells: whoever holds that session learns that the account has an admin grant. Only
   that account's own session sees it, and holding the session already means holding the
   account's sign-in.
 - The value is a word, not a flag, so another reason can be added later without a new field.
-
