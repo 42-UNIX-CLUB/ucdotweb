@@ -54,7 +54,7 @@ func newRig(t *testing.T, signedIn bool) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.SeenUser("u1", "tester"); err != nil {
+	if _, err := db.SeenUser("u1", "tester", false); err != nil {
 		t.Fatal(err)
 	}
 	r.db = db

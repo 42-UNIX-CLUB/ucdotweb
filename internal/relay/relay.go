@@ -57,8 +57,11 @@ const (
 )
 
 // Check answers whether a subject with a session may still use the relay: the session
-// exists, the user is a member, not banned. The web package provides it.
-type Check func(subject, sid string) error
+// exists, the user is a member, not banned. active says the socket carried a stream or bytes
+// since the last check: only then does the check count as activity for the session's idle
+// limit (decided 2026-11-28: an open socket with no traffic does not keep a member signed
+// in). The web package provides it.
+type Check func(subject, sid string, active bool) error
 
 // Relay is the handler.
 type Relay struct {
@@ -149,7 +152,7 @@ func (rl *Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The platform's daily relay limit is reached. It resets at 00:00 UTC.", http.StatusServiceUnavailable)
 		return
 	}
-	if err := rl.Check(claims.Sub, claims.Sid); err != nil {
+	if err := rl.Check(claims.Sub, claims.Sid, false); err != nil { // the token request already counted
 		http.Error(w, "Not allowed to use the relay: "+err.Error(), http.StatusForbidden)
 		return
 	}
@@ -305,6 +308,7 @@ type session struct {
 	sub, sid string
 	q        atomic.Pointer[store.Quota] // the member tier's limits, re-read at every re-check
 	us       *userState
+	active   atomic.Bool // a stream started or bytes moved since the last re-check
 
 	mu      sync.Mutex
 	streams map[uint32]*stream
@@ -412,7 +416,7 @@ func (s *session) watch(ctx context.Context) {
 				s.c.Close(1008, "relay switched off")
 				return
 			}
-			if err := s.rl.Check(s.sub, s.sid); err != nil {
+			if err := s.rl.Check(s.sub, s.sid, s.active.Swap(false)); err != nil {
 				s.c.Close(1008, "access ended")
 				return
 			}
@@ -512,7 +516,10 @@ func (s *session) connect(ctx context.Context, id uint32, body []byte) {
 	if !recent {
 		s.us.dests[dest] = now
 	}
+	// drop starts over a minute old, so the list stays short whatever the limit
+	recentStarts(s.us, now)
 	s.us.starts = append(s.us.starts, now) // every stream counts, the same destination and failed dials too
+	s.active.Store(true)
 	s.us.streams++
 	rl.mu.Unlock()
 
@@ -564,6 +571,7 @@ func (s *session) dial(ctx context.Context, st *stream, dest string) {
 		n, err := conn.Read(buf)
 		if n > 0 {
 			st.bytes.Add(int64(n))
+			s.active.Store(true)
 			ok := s.rl.account(s.us, int64(n), s.q.Load().BytesPerDay)
 			if s.send(pData, st.id, buf[:n]) != nil {
 				s.closeStream(st, reasonNetwork, "socket gone", false)
@@ -593,6 +601,7 @@ func (s *session) upstreamWriter(ctx context.Context, st *stream, conn net.Conn)
 			// counted before the write: the far end may answer at once, and a close that
 			// follows the answer must log these bytes too
 			st.bytes.Add(int64(len(p)))
+			s.active.Store(true)
 			ok := s.rl.account(s.us, int64(len(p)), s.q.Load().BytesPerDay)
 			if _, err := conn.Write(p); err != nil {
 				s.closeStream(st, reasonNetwork, "write failed", true)

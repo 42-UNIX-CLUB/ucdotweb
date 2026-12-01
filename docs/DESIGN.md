@@ -902,15 +902,16 @@ The remaining open points of 15.11 (anonymous `/auth/login` rows, the admin boot
 The owners answered four open points, each with the first option offered:
 
 - **Relay streams a minute.** A fourth relay limit, `streams_per_min`, set by the
-  administrators with the others (default 60). A member who opens more streams than that in a
-  minute is refused with "too many streams", which counts toward the safety automation like
-  the other limit refusals. It holds across reconnects. 0 turns it off. The admin quota form
+  administrators with the others (default 300 since 15.16). A member who opens more streams
+  than that in a minute is refused with "too many streams", which does not count toward the
+  safety automation (15.16). It holds across reconnects. 0 turns it off. The admin quota form
   now needs all six limits; older databases get the column with the default on start.
 - **Proxy requests at once.** At most 8 running proxy requests per user. The ninth is refused
   with 429 "Too many proxy requests at once" and a log row.
-- **Relay use keeps a member signed in.** Each relay token request and each relay re-check
-  counts as activity, so a member who only uses the network stays signed in within the 12 hour
-  limit. It touches the session at most once a minute.
+- **Relay use keeps a member signed in.** Each relay token request, and each relay re-check of
+  a socket that carried traffic (15.16), counts as activity, so a member who only uses the
+  network stays signed in within the 12 hour limit. It touches the session at most once a
+  minute.
 - **`%25` in proxy paths is refused** (400 "Bad host or path."), closing the double decoding
   path noted in 15.14. Files whose names hold a literal percent sign cannot be fetched.
 
@@ -932,3 +933,33 @@ Also built in this round:
 - The display name falls back to the `preferred_username` claim when the `login` claim is
   absent (the Clubroom sends `login` only for linked 42 accounts). It is shown, never used to
   decide anything.
+
+### 15.16 Owner decisions of 2026-11-28 ("yes to all")
+
+Five points from the review of 15.15, each decided as recommended:
+
+- **An idle relay socket does not keep a member signed in.** The relay re-checks every open
+  socket every 5 seconds. A re-check counts as activity only when the socket started a stream
+  or moved bytes since the one before. An OS tab left open with nothing running is signed out
+  after the 30 idle minutes, as any other tab. Opening the socket does not count either; the
+  token request before it already did.
+- **Streams a minute: default 300, not a safety trip.** Programs that open one connection per
+  request (the OS's router does) can pass 60 in a minute honestly. "too many streams" left the
+  safety automation's list of limit outcomes; scanning is still bounded by the 15 new
+  destinations a minute, which counts. Databases made before keep the value they hold (60 on
+  the test machines); an administrator changes it in the quota form.
+- **Requests with `X-UCOS-Proxy` outside `/proxy/` are refused**, before any route sees them:
+  400 "Bad host or path." with `X-UCOS-Proxy-Refused: bad-path`, and a log row (kind `proxy`,
+  the path, outcome "proxy header outside /proxy/", under the account if the request carries
+  a live session). At most 10 such rows a minute for the whole server. The OS host sets the
+  header only on proxy requests, so this backs up its own check: a proxy address that the
+  browser normalises out of `/proxy/` (as `/proxy/../api/me` became `/api/me`) fails here
+  even if the host slips. Reading the session for the log row does not count as activity.
+- **The list of stream starts stays short with the limit off.** Starts over a minute old are
+  dropped at every new stream, whatever `streams_per_min` is.
+- **A Clubroom name is marked in the admin views.** Unless the name is a linked 42 login (a
+  `login` claim and `ft_linked` true, the same test the maintainer bootstrap uses), the admin
+  API shows it as "NAME (Clubroom name)". The login column holds `login` if sent, else
+  `preferred_username`. `/api/me` shows the name as is. A new column `users.clubroom_name`
+  records which it is; older databases get it (0) on start, and the next sign-in sets it.
+

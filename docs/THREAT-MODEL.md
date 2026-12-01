@@ -65,8 +65,8 @@ recommends").
 - Our IP blocklisted or the host account closed: the automatic global suspension and the panic
   switches [design]; an abuse contact address published: `abuse@ucos.ensui.dev` in
   `/.well-known/security.txt` [built].
-- Stream churn and proxy pile-up: at most 60 new relay streams a minute per member (an admin
-  setting) and 8 running proxy requests per user [built].
+- Stream churn and proxy pile-up: at most 300 new relay streams a minute per member (an
+  admin setting) and 8 running proxy requests per user [built].
 
 ### Identity and sessions
 - Forged identity: the service accepts only the Clubroom's signed tokens or introspection
@@ -89,6 +89,8 @@ recommends").
   and checks the result still starts with `/proxy/{host}/`. A first version let `Host: ..`
   turn `/proxy/../api/me` into `/api/me` in the browser, before the server could see it; found
   and fixed on 2026-11-27 before any release [built, OS side].
+  The server backs it up: a request with `X-UCOS-Proxy` outside `/proxy/` is refused and
+  logged (DESIGN.md 15.16) [built].
 - Token theft by a script injected into the page: a strict Content-Security-Policy on the page
   (no inline script, `connect-src` limited to our origin), no third-party scripts [decided];
   the session cookie is not readable by script (`HttpOnly`).

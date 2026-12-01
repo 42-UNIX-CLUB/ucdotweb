@@ -51,11 +51,14 @@ type Config struct {
 
 // The outcomes the proxy and the relay log, or should log, when a user hits a limit.
 var (
-	// DefaultLimitOutcomes: the relay logs the first four today; "rate limited" and the
+	// DefaultLimitOutcomes: the relay logs the first three today; "rate limited" and the
 	// proxy's and the relay upgrade's "daily quota" are proposed for the call sites that
 	// refuse without logging yet.
-	DefaultLimitOutcomes = []string{"too many connections", "too many destinations", "too many streams", "daily quota",
+	DefaultLimitOutcomes = []string{"too many connections", "too many destinations", "daily quota",
 		"cut at daily quota", "rate limited"}
+	// "too many streams" is left out on purpose (decided 2026-11-28): honest programs that
+	// open one connection per request can reach it, and scanning is already bounded by
+	// "too many destinations".
 	// DefaultLimitSuffixes: the proxy logs "{status} cut at quota" when a download stops at the quota.
 	DefaultLimitSuffixes = []string{" cut at quota"}
 )

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"net"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -235,4 +236,63 @@ func TestStreamsPerMinute(t *testing.T) {
 	c2.read(t)
 	c2.send(pConnect, 1, connectBody(r.port, "127.0.0.1"))
 	expectClose(t, c2, 1, reasonThrottled)
+}
+
+// Only a socket that carried a stream or bytes since the last re-check counts as activity
+// (decided 2026-11-28). Starts are trimmed to the last minute with the limit off.
+func TestRecheckActivity(t *testing.T) {
+	r := newRig(t)
+	r.db.Exec(`UPDATE quotas SET streams_per_min = 0 WHERE tier = 'member'`)
+	var mu sync.Mutex
+	var seen []bool
+	r.rl.Check = func(sub, sid string, active bool) error { // set before any socket exists
+		mu.Lock()
+		seen = append(seen, active)
+		mu.Unlock()
+		return nil
+	}
+	count := func() (n, act int) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range seen {
+			if a {
+				act++
+			}
+		}
+		return len(seen), act
+	}
+	c, code := dial(t, r, origin, "wisp, ucos-token."+r.token(t))
+	if code != 101 {
+		t.Fatalf("upgrade: %d", code)
+	}
+	c.read(t)
+	time.Sleep(450 * time.Millisecond) // about four idle re-checks
+	if n, act := count(); n < 3 || act != 0 {
+		t.Fatalf("idle socket: %d checks, %d active, want several and none active", n, act)
+	}
+	c.send(pConnect, 1, connectBody(r.port, "127.0.0.1"))
+	if typ, _, _, _ := c.read(t); typ != pContinue {
+		t.Fatalf("stream: packet %d", typ)
+	}
+	c.send(pClose, 1, []byte{reasonVoluntary})
+	time.Sleep(350 * time.Millisecond)
+	if _, act := count(); act != 1 {
+		t.Errorf("after one stream: %d active checks, want exactly 1", act)
+	}
+	r.rl.mu.Lock()
+	for _, us := range r.rl.users {
+		us.starts = append([]time.Time{time.Now().Add(-2 * time.Minute), time.Now().Add(-90 * time.Second)}, us.starts...)
+	}
+	r.rl.mu.Unlock()
+	c.send(pConnect, 2, connectBody(r.port, "127.0.0.1"))
+	c.read(t)
+	r.rl.mu.Lock()
+	defer r.rl.mu.Unlock()
+	for _, us := range r.rl.users {
+		for _, st := range us.starts {
+			if time.Since(st) > time.Minute {
+				t.Errorf("a start %v old is still kept with the limit off", time.Since(st).Round(time.Second))
+			}
+		}
+	}
 }

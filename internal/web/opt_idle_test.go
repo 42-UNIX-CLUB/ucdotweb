@@ -30,13 +30,18 @@ func TestOptRelayActivityKeepsTheSessionAlive(t *testing.T) {
 	// open socket keeps the session alive, though 58 minutes passed without a request
 	for i := 0; i < 2; i++ {
 		r.db.Exec(`UPDATE sessions SET last_seen = last_seen - 1740`)
-		if err := r.srv.CheckRelay("clubroom-user-42", sid); err != nil {
+		if err := r.srv.CheckRelay("clubroom-user-42", sid, true); err != nil {
 			t.Fatalf("re-check after stretch %d: %v", i+1, err)
 		}
 	}
-	// and a session really idle for 31 minutes (no socket re-checking it) is ended
-	r.db.Exec(`UPDATE sessions SET last_seen = last_seen - 1860`)
-	if err := r.srv.CheckRelay("clubroom-user-42", sid); err == nil {
-		t.Errorf("a session idle for 31 minutes was kept")
+	// an open socket with no traffic does not count: its re-checks pass while the session
+	// lives, but 31 minutes of them end it
+	r.db.Exec(`UPDATE sessions SET last_seen = last_seen - 1740`)
+	if err := r.srv.CheckRelay("clubroom-user-42", sid, false); err != nil {
+		t.Fatalf("idle re-check within the half hour: %v", err)
+	}
+	r.db.Exec(`UPDATE sessions SET last_seen = last_seen - 120`)
+	if err := r.srv.CheckRelay("clubroom-user-42", sid, false); err == nil {
+		t.Errorf("an idle socket kept the session alive past 30 minutes")
 	}
 }

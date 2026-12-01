@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/42-UNIX-CLUB/ucdotweb/internal/store"
 )
 
 // Second read of the relay (cc99f77). Nothing limits how many streams a member may open in a
@@ -50,7 +52,7 @@ func TestOptStreamsPerMinuteAreBounded(t *testing.T) {
 	var rows int
 	r.db.QueryRow(`SELECT count(*) FROM conn_log WHERE kind = 'relay'`, &rows)
 	t.Logf("%d CONNECTs to one destination in %v: %d TCP connections made to it, %d log rows", rounds, time.Since(t0).Round(time.Millisecond), accepted.Load(), rows)
-	if accepted.Load() > 200 {
-		t.Errorf("one member made %d connections to one destination in under a second, with no limit on streams a minute", accepted.Load())
+	if accepted.Load() > store.DefaultStreamsPerMin { // the default limit holds (300 since DESIGN 15.16)
+		t.Errorf("one member made %d connections to one destination in under a second, over the default %d streams a minute", accepted.Load(), store.DefaultStreamsPerMin)
 	}
 }
