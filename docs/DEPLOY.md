@@ -352,8 +352,9 @@ Changes from the private test:
    ```
 
    From then on a sign-in without an authenticator code (or recovery code) gets no admin
-   rights: no admin API and no root in the OS. The account and its grant stay; signing in
-   again with a code brings the rights back. To turn it off, remove the line and restart.
+   rights: no admin API and no root in the OS. `/api/me` then shows
+   `"admin_held": "second-factor"` so the page can say why. The account and its grant stay;
+   signing in again with a code brings the rights back. To turn it off, remove the line and restart.
 
 ## 4. Checking it is healthy
 

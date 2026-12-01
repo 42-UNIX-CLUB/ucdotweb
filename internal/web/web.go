@@ -260,6 +260,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"signed_in": false}
 	if v, ok := s.viewer(r); ok {
 		out = map[string]any{"signed_in": true, "login": v.Login, "member": v.Member, "admin": v.Admin}
+		if v.AdminHeld != "" {
+			out["admin_held"] = v.AdminHeld
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -301,6 +304,10 @@ func truthy(v any) bool { b, _ := v.(bool); return b }
 type Viewer struct {
 	Subject, Login string
 	Member, Admin  bool
+	// AdminHeld names why an admin grant gives no admin rights in this session, so the page
+	// can say what to do (decided 2026-12-01). Today only "second-factor": the sign-in used
+	// no code while AdminSecondFactor is on. Empty when the user has no grant or has the rights.
+	AdminHeld string
 	// AuthAt is when the user last really signed in: the provider's auth_time when it sends
 	// one, otherwise when this platform's session began.
 	AuthAt time.Time
@@ -324,7 +331,11 @@ func (s *Server) fromData(d *session.Data) (Viewer, bool) {
 		authAt = time.Unix(int64(at), 0)
 	}
 	admin := u.AdminGrant && (!s.AdminSecondFactor || usedOTP(d.Claims))
-	return Viewer{Subject: u.Subject, Login: u.Login, Member: u.MemberGrant || linked, Admin: admin, AuthAt: authAt}, true
+	held := ""
+	if u.AdminGrant && !admin {
+		held = "second-factor"
+	}
+	return Viewer{Subject: u.Subject, Login: u.Login, Member: u.MemberGrant || linked, Admin: admin, AdminHeld: held, AuthAt: authAt}, true
 }
 
 // usedOTP says whether the sign-in used a second factor: the amr claim (RFC 8176) lists
