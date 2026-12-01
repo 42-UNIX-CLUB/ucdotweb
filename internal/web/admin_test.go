@@ -214,6 +214,7 @@ func TestAdminSecondFactor(t *testing.T) {
 		{[]any{"ext", "otp"}, true, true},
 		{"otp", true, false}, // not a list
 	}
+	// A held admin is told why in /api/me (admin_held); everyone else gets no such field.
 	for _, c := range cases {
 		claims := map[string]any{"login": "someone", "status": "active"}
 		if c.amr != nil {
@@ -233,9 +234,23 @@ func TestAdminSecondFactor(t *testing.T) {
 		if want := `"admin":` + map[bool]string{true: "true", false: "false"}[c.admin]; !strings.Contains(me, want) {
 			t.Errorf("amr %v, required %v: /api/me %s, want %s", c.amr, c.required, me, want)
 		}
+		if held := strings.Contains(me, `"admin_held":"second-factor"`); held == c.admin {
+			t.Errorf("amr %v, required %v: /api/me %s, admin_held present %v", c.amr, c.required, me, held)
+		}
 		var out any
 		if code := getJSON(t, cl, r, "/api/admin/users", &out); (code == 200) != c.admin {
 			t.Errorf("amr %v, required %v: admin API answered %d", c.amr, c.required, code)
 		}
+	}
+	// No admin grant: nothing is held, so nothing is said, even with the switch on.
+	r := newRig(t, map[string]any{"login": "someone", "status": "active"})
+	r.srv.AdminSecondFactor = true
+	cl, _ := signIn(t, r)
+	resp, err := cl.Get(r.app.URL + "/api/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if me := body(t, resp); strings.Contains(me, "admin_held") {
+		t.Errorf("no grant: /api/me %s has admin_held", me)
 	}
 }
