@@ -198,3 +198,44 @@ func TestAdminContentTypeParameters(t *testing.T) {
 		}
 	}
 }
+
+// With UCDOTWEB_ADMIN_SECOND_FACTOR=required, admin rights need "otp" in the amr claim
+// (decided 2026-11-29). Off, nothing changes.
+func TestAdminSecondFactor(t *testing.T) {
+	cases := []struct {
+		amr      any
+		required bool
+		admin    bool
+	}{
+		{nil, false, true},
+		{nil, true, false},
+		{[]any{"pwd"}, true, false},
+		{[]any{"pwd", "otp"}, true, true},
+		{[]any{"ext", "otp"}, true, true},
+		{"otp", true, false}, // not a list
+	}
+	for _, c := range cases {
+		claims := map[string]any{"login": "someone", "status": "active"}
+		if c.amr != nil {
+			claims["amr"] = c.amr
+		}
+		r := newRig(t, claims)
+		r.srv.AdminSecondFactor = c.required
+		cl, _ := signIn(t, r)
+		if err := r.db.SetGrant("test", "clubroom-user-42", "admin", true, ""); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := cl.Get(r.app.URL + "/api/me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		me := body(t, resp)
+		if want := `"admin":` + map[bool]string{true: "true", false: "false"}[c.admin]; !strings.Contains(me, want) {
+			t.Errorf("amr %v, required %v: /api/me %s, want %s", c.amr, c.required, me, want)
+		}
+		var out any
+		if code := getJSON(t, cl, r, "/api/admin/users", &out); (code == 200) != c.admin {
+			t.Errorf("amr %v, required %v: admin API answered %d", c.amr, c.required, code)
+		}
+	}
+}

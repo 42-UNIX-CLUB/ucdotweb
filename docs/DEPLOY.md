@@ -9,11 +9,11 @@ The service runs on any Linux server. But two things decide what a deployment is
 
 | Piece | State | Consequence |
 |---|---|---|
-| The identity provider (the Virtual Clubroom's OpenID Connect part) | not built yet | the service cannot sign real users in. It refuses to start without a provider to discover |
+| The identity provider (the Virtual Clubroom's OpenID Connect part) | not built yet (the Clubroom has OAuth only; its OpenID Connect work is planned, not scheduled, as of 2026-11-29) | the service cannot sign real users in. It refuses to start without a provider to discover |
 | The test stand-in (`oidc-standin`) | built | approves everyone as one fixed user, and listens on loopback only. It must never be reachable from the internet |
-| The UC.OS page side (the host layer that calls `/proxy/` and `/relay`) | not built | nothing in UC.OS uses the platform yet |
+| The UC.OS page side (the host layer that calls `/proxy/` and `/relay`) | built (ucdotos main since 2026-11-28) | tested against a local instance of this service with the stand-in, in Node and Chromium, for members and non-members |
 | Admin API, safety automation, notifications | built (the admin program in UC.OS is not; notifications need a webhook, 2.6.1) | admins can work through the API; the safety watcher runs on its own |
-| A published abuse contact | not set up | the threat model asks for it before the relay is open to members; the address needs an owner |
+| A published abuse contact | decided, `abuse@ucos.ensui.dev`; the Cloudflare forward is the owner's to set up | published in `/.well-known/security.txt` once `UCDOTWEB_ABUSE_CONTACT` is set (end of 2.6.1) |
 
 So there are two kinds of deployment:
 
@@ -340,6 +340,20 @@ Changes from the private test:
 5. **Firewall**: `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`.
 6. **Before members get the relay** (threat model): an abuse contact published, the admin
    interface and the safety automation built, notifications configured.
+7. **Second factor for administrators** (decided 2026-11-29). Until the Clubroom sends the
+   `amr` claim: every maintainer and every granted administrator sets up an authenticator
+   app in their Clubroom account. Nothing enforces this yet; the service logs "admin rights
+   do not require a second factor" at every start as a reminder. Once the Clubroom's
+   provider sends `amr` (part of its OpenID Connect work), turn on the check:
+
+   ```sh
+   echo 'UCDOTWEB_ADMIN_SECOND_FACTOR=required' | sudo tee -a /etc/ucdotweb/env
+   sudo systemctl restart ucdotweb
+   ```
+
+   From then on a sign-in without an authenticator code (or recovery code) gets no admin
+   rights: no admin API and no root in the OS. The account and its grant stay; signing in
+   again with a code brings the rights back. To turn it off, remove the line and restart.
 
 ## 4. Checking it is healthy
 
