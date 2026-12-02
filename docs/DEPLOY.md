@@ -9,7 +9,7 @@ The service runs on any Linux server. But two things decide what a deployment is
 
 | Piece | State | Consequence |
 |---|---|---|
-| The identity provider (the Virtual Clubroom's OpenID Connect part) | not built yet (the Clubroom has OAuth only; its OpenID Connect work is planned, not scheduled, as of 2026-11-29) | the service cannot sign real users in. It refuses to start without a provider to discover |
+| The identity provider (the Virtual Clubroom's OpenID Connect part) | built, not deployed: Clubroom v1.2.0 (its epic E28), tested against this service on loopback on 2026-12-01 with no mismatch | until the Clubroom deploys v1.2.0 the service cannot sign real users in. It refuses to start without a provider to discover |
 | The test stand-in (`oidc-standin`) | built | approves everyone as one fixed user, and listens on loopback only. It must never be reachable from the internet |
 | The UC.OS page side (the host layer that calls `/proxy/` and `/relay`) | built (ucdotos main since 2026-11-28) | tested against a local instance of this service with the stand-in, in Node and Chromium, for members and non-members |
 | Admin API, safety automation, notifications | built (the admin program in UC.OS is not; notifications need a webhook, 2.6.1) | admins can work through the API; the safety watcher runs on its own |
@@ -21,8 +21,8 @@ So there are two kinds of deployment:
   to `127.0.0.1` only. You reach them through an SSH tunnel from your laptop. Nothing is open
   to the internet except SSH. This tests the server, the build, the database, real outbound
   traffic from the server's network, and the relay from a real data centre.
-- **B. Production (after the Clubroom's provider exists).** TLS on the public domain, one
-  origin with the UC.OS page, the real provider. Section 3.
+- **B. Production (after the Clubroom deploys its provider, v1.2.0).** TLS on the public
+  domain, one origin with the UC.OS page, the real provider. Section 3.
 
 ## 1. The server
 
@@ -298,17 +298,22 @@ Bundle traffic (uploads and downloads) also counts against each user's daily byt
 against a platform daily cap, the caps row `bundle` (0 means none, the default), set like the
 proxy's and the relay's: `POST /api/admin/caps` with `{"service":"bundle","bytes_per_day":N}`.
 
-## 3. Production (B), once the Clubroom's provider exists
+## 3. Production (B), once the Clubroom has deployed its provider
 
 Changes from the private test:
 
 1. **Stop and remove the stand-in**: `sudo systemctl disable --now oidc-standin` and delete
    its unit. It must never run on a public server.
-2. **Register UC.OS as a client at the Clubroom** with the redirect URL
-   `https://DOMAIN/auth/callback` and the scope `uc-os:connect`. Put the client id in
-   `UCDOTWEB_CLIENT_ID` and the secret in `/etc/ucdotweb/client.secret`.
-3. **Configuration**: `UCDOTWEB_ORIGIN=https://DOMAIN`, `UCDOTWEB_ISSUER=` the Clubroom's
-   issuer URL, and remove `UCDOTWEB_INSECURE_COOKIES`.
+2. **Register UC.OS as a client at the Clubroom.** The Clubroom registers the client `uc-os`
+   from its own settings: `APP_OIDC_CLIENTS_UCOS_SECRET` (for example `openssl rand -hex 32`)
+   and `APP_OIDC_CLIENTS_UCOS_REDIRECT_URI=https://DOMAIN/auth/callback`, next to its signing
+   key `APP_OIDC_SIGNING_KEY`. Put `uc-os` in `UCDOTWEB_CLIENT_ID` and the same secret in
+   `/etc/ucdotweb/client.secret`. The scope `uc-os:connect` is sent by the service itself.
+3. **Configuration**: `UCDOTWEB_ORIGIN=https://DOMAIN`,
+   `UCDOTWEB_ISSUER=https://42clubroom.ensui.dev` (exactly, with no trailing slash: it must
+   equal the Clubroom's issuer), and remove `UCDOTWEB_INSECURE_COOKIES`. The service checks
+   the provider when it starts and refuses to run if discovery fails or does not offer PKCE
+   S256.
 4. **TLS and one origin** (decided: one VPS, one origin). A TLS terminator serves the UC.OS
    page (`make dist` from the OS repository) at `/` and passes the platform's paths to the
    service. Example with Caddy (it gets and renews the certificate by itself):
