@@ -103,7 +103,8 @@ recommends").
 ### Administration
 - Phished administrator: a second factor for UC.OS administrators (decided 2026-11-29). Until
   the Clubroom's sign-in says which factors were used, maintainers are asked to set one up at
-  the Clubroom [policy, not enforced]. Once it sends `amr`,
+  the Clubroom [policy, not enforced]. The Clubroom sends `amr` from v1.2.0 [built there, not
+  deployed]. Once that is deployed,
   `UCDOTWEB_ADMIN_SECOND_FACTOR=required` holds back admin rights from any sign-in without
   "otp" [built, off until then]; `/api/me` then says `admin_held: second-factor` to that
   session only, so the page can ask for a sign-in with a code [built]. The Clubroom requires

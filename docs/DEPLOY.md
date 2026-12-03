@@ -9,7 +9,7 @@ The service runs on any Linux server. But two things decide what a deployment is
 
 | Piece | State | Consequence |
 |---|---|---|
-| The identity provider (the Virtual Clubroom's OpenID Connect part) | built, not deployed: Clubroom v1.2.0 (its epic E28), tested against this service on loopback on 2026-12-01 with no mismatch | until the Clubroom deploys v1.2.0 the service cannot sign real users in. It refuses to start without a provider to discover |
+| The identity provider (the Virtual Clubroom's OpenID Connect part) | built, not deployed: Clubroom v1.2.0 (its epic E28), tested against this service on loopback on 2026-12-01 with no mismatch (password and code sign-in; the Login with 42 claims, which decide who is a maintainer, are not tested yet and need production) | until the Clubroom deploys v1.2.0 the service cannot sign real users in. It refuses to start without a provider to discover |
 | The test stand-in (`oidc-standin`) | built | approves everyone as one fixed user, and listens on loopback only. It must never be reachable from the internet |
 | The UC.OS page side (the host layer that calls `/proxy/` and `/relay`) | built (ucdotos main since 2026-11-28) | tested against a local instance of this service with the stand-in, in Node and Chromium, for members and non-members |
 | Admin API, safety automation, notifications | built (the admin program in UC.OS is not; notifications need a webhook, 2.6.1) | admins can work through the API; the safety watcher runs on its own |
@@ -309,9 +309,9 @@ Changes from the private test:
    and `APP_OIDC_CLIENTS_UCOS_REDIRECT_URI=https://DOMAIN/auth/callback`, next to its signing
    key `APP_OIDC_SIGNING_KEY`. Put `uc-os` in `UCDOTWEB_CLIENT_ID` and the same secret in
    `/etc/ucdotweb/client.secret`. The scope `uc-os:connect` is sent by the service itself.
-3. **Configuration**: `UCDOTWEB_ORIGIN=https://DOMAIN`,
-   `UCDOTWEB_ISSUER=https://42clubroom.ensui.dev` (exactly, with no trailing slash: it must
-   equal the Clubroom's issuer), and remove `UCDOTWEB_INSECURE_COOKIES`. The service checks
+3. **Configuration**: `UCDOTWEB_ORIGIN=https://DOMAIN`, `UCDOTWEB_ISSUER=` the Clubroom's
+   `APP_PUBLIC_URL`, today `https://42clubroom.ensui.dev` (exactly, with no trailing slash: it
+   must equal the Clubroom's issuer), and remove `UCDOTWEB_INSECURE_COOKIES`. The service checks
    the provider when it starts and refuses to run if discovery fails or does not offer PKCE
    S256.
 4. **TLS and one origin** (decided: one VPS, one origin). A TLS terminator serves the UC.OS
@@ -348,8 +348,9 @@ Changes from the private test:
 7. **Second factor for administrators** (decided 2026-11-29). Until the Clubroom sends the
    `amr` claim: every maintainer and every granted administrator sets up an authenticator
    app in their Clubroom account. Nothing enforces this yet; the service logs "admin rights
-   do not require a second factor" at every start as a reminder. Once the Clubroom's
-   provider sends `amr` (part of its OpenID Connect work), turn on the check:
+   do not require a second factor" at every start as a reminder. The Clubroom's provider
+   sends `amr` from v1.2.0 (built, tested on loopback 2026-12-01). Once that version is
+   deployed and a real admin sign-in with a code shows "otp", turn on the check:
 
    ```sh
    echo 'UCDOTWEB_ADMIN_SECOND_FACTOR=required' | sudo tee -a /etc/ucdotweb/env

@@ -458,7 +458,7 @@ The owner answered section 14 point by point. In their words where they gave wor
 |---|---|
 | Roles | split: identity, account status and the 42 link in the Clubroom; member grants, UC.OS administrators, quotas and relay bans in UC.OS |
 | Page sign-in | backend for frontend: the UC.OS platform does the code exchange and holds tokens; the page has a session cookie; relay tokens are minted short-lived |
-| Until the Clubroom provider exists | a test stand-in that speaks OpenID Connect with PKCE |
+| Until the Clubroom provider is deployed | a test stand-in that speaks OpenID Connect with PKCE |
 | Code | its own repository in the club's organisation |
 | Stack | "for now c with Go, but later we'd like to build a fully custom server in C for this" (deferred) |
 | Hosting | one VPS, one origin: site, platform, proxy and relay |
@@ -972,17 +972,17 @@ say so, and asked for by policy until then.
   `UCDOTWEB_ADMIN_LOGINS` (maintainers with a linked 42 account) and from grants in the admin
   API. So the Clubroom's own second factor (required for its admins) protects a UC.OS
   administrator only if they set one up.
-- The Clubroom plans an `amr` claim (RFC 8176) in its OpenID Connect work: `["pwd"]`,
-  `["pwd","otp"]`, and the same with its value for Login with 42. A recovery code counts as
-  "otp".
+- The Clubroom sends an `amr` claim (RFC 8176) from v1.2.0 (built 2026-12-01, not deployed
+  yet): `["pwd"]`, `["pwd","otp"]`, `["ext"]` and `["ext","otp"]` for Login with 42. A
+  recovery code counts as "otp". The password values were seen on loopback on 2026-12-01.
 - `UCDOTWEB_ADMIN_SECOND_FACTOR=required` makes every admin right (the admin API and the
   `admin` field of `/api/me`, which gives root in the OS) need "otp" in the sign-in's `amr`.
   Without it the account is an ordinary user for that session; the grant itself stays. Any
   other value refuses to start.
-- It is off by default: the Clubroom does not send `amr` yet, and turning it on now would hold
-  back every administrator. Off, the service logs a reminder at every start. A setting, not an
-  automatic switch when the claim first appears, so a provider that later stops sending the
-  claim does not quietly let administrators in without a second factor.
+- It is off by default: until the Clubroom deploys v1.2.0 no `amr` arrives, and turning it on
+  would hold back every administrator. Off, the service logs a reminder at every start. A
+  setting, not an automatic switch when the claim first appears, so a provider that later
+  stops sending the claim does not quietly let administrators in without a second factor.
 - Until then: maintainers set up an authenticator app at the Clubroom (DEPLOY.md, step 7 of
   section 3).
 
@@ -996,9 +996,9 @@ admin API (which the OS does not call).
   second-factor setting is on and the sign-in's `amr` has no "otp". `admin` stays false. In
   every other case the field is absent, so an OS that does not know it sees no change.
 - The page can then say "sign in again with your code" and send the user to
-  `/auth/login?reauth=1`. The Clubroom has said its planned forced sign-in (`prompt=login`,
-  `max_age=0`, in its OpenID Connect work) will ask for the code again and send
-  `["pwd","otp"]` [planned there, not built]. If a provider accepted a password alone there,
+  `/auth/login?reauth=1`. The Clubroom's forced sign-in (`prompt=login`, `max_age=0`, in
+  v1.2.0) asks for the code again and sends `["pwd","otp"]` [built there, tested on loopback
+  2026-12-01, not deployed]. If a provider accepted a password alone there,
   the new session would still be held, so the page should not send the user back
   automatically: it shows the message and a link, and the user chooses.
 - What it tells: whoever holds that session learns that the account has an admin grant. Only
