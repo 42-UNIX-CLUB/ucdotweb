@@ -980,9 +980,9 @@ say so, and asked for by policy until then.
   Without it the account is an ordinary user for that session; the grant itself stays. Any
   other value refuses to start.
 - It is off by default: until the Clubroom deploys v1.2.0 no `amr` arrives, and turning it on
-  would hold back every administrator. Off, the service logs a reminder at every start. A setting, not an
-  automatic switch when the claim first appears, so a provider that later stops sending the
-  claim does not quietly let administrators in without a second factor.
+  would hold back every administrator. Off, the service logs a reminder at every start. A
+  setting, not an automatic switch when the claim first appears, so a provider that later
+  stops sending the claim does not quietly let administrators in without a second factor.
 - Until then: maintainers set up an authenticator app at the Clubroom (DEPLOY.md, step 7 of
   section 3).
 
